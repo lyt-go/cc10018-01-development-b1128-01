@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
-from app.schemas import ActionPayload, ActionResult, EntryPayload, PageResult
+from app.schemas import ActionOutcome, ActionPayload, ActionResult, EntryPayload, PageResult
 from app.services import service_for
 
 router = APIRouter(prefix="/api", tags=["业务资源"])
@@ -91,8 +91,14 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
     return ActionResult(ok=True, message=f"{service.ENTITY}已登记", entry=entry)
 
 
-@router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
-def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
+@router.post("/{module}/{entry_id}/actions", response_model=ActionOutcome)
+def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionOutcome:
     service = require_service(module)
-    entry, message = service.run_action(entry_id, payload.action.strip())
-    return ActionResult(ok=entry is not None, message=message, entry=entry)
+    params = payload.model_dump(exclude_none=True)
+    outcome = service.run_action_result(entry_id, payload.action.strip(), params)
+    return ActionOutcome(
+        ok=bool(outcome.get("ok")),
+        message=str(outcome.get("message") or ""),
+        entry=outcome.get("entry"),
+        context=outcome.get("context") or {},
+    )

@@ -11,14 +11,17 @@
 .
 ├── frontend/                 Vue 3 + Vite + TypeScript 前端
 │   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
+│   ├── src/views/EvidenceWorkbench.vue  取证工作台（站点核对单与证据受理）
 │   ├── src/data/modules.ts              18个业务模块配置
 │   ├── src/api/              统一请求封装
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
-│   ├── app/services/<key>.py    每个模块独立领域逻辑
-│   ├── app/services/base.py     共享服务骨架
-│   └── app/store.py          内存数据仓库与示例数据
+│   ├── app/routers/evidence.py  取证工作台接口（/api/evidence/*）
+│   ├── app/services/evidence.py 核对单、旧站名归并、证据受理领域逻辑
+│   ├── app/services/<key>.py     每个模块独立领域逻辑
+│   ├── app/services/base.py      共享服务骨架
+│   └── app/store.py              内存数据仓库与示例数据
 ├── .gitignore
 └── docker-compose.yml
 ```
@@ -75,3 +78,33 @@ npm run dev
 - 每个模块仍保留独立`backend/app/services/<模块>.py`，用于承载各模块业务逻辑。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 取证工作台
+
+前端入口 `/evidence`，后端接口前缀 `/api/evidence`。它解决三件事：
+
+1. **站点核对单**：按监测周期圈定参与核对的站点与样本。样本优先按`原站号`
+   归属；只写旧简称、且该简称被多个站点共用的样本停在`待核对`，不会自动
+   归到任何一站。工程师可在核对单上补录/更正原站号。
+2. **旧站名与站号归并**：站点可登记曾用简称；更名只改当前站名，旧名转为曾用
+   简称并写入站点沿革。已发布报告的 `assessment_report_evidence` 快照冻结当时
+   选中的站号和样本，更名、改原站号都不回写旧报告。
+3. **报告证据受理**：评价报告工作台的`提交报告`动作会先凭核对单核对所选样本。
+   有未确认样本时保留草稿、报告不推进，并列出要补齐的站号；全部确认后才把
+   样本计入报告依据。受理按`报告 + 核对单 + 核对单版本`做幂等，重复提交只落
+   一份相同采样证据；`/api/evidence/reports/{id}/submission` 和核对单视图都能
+   回查第一次提交是否受理及当时计入的站号。
+
+关键接口：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET/POST | `/api/evidence/stations` | 站点目录 / 登记站点（可带曾用简称） |
+| POST | `/api/evidence/stations/{id}/rename` | 更名，旧名转为曾用简称 |
+| POST | `/api/evidence/stations/{id}/aliases` | 归并旧站名 |
+| GET/POST | `/api/evidence/samples`、`/samples/{id}/original-code` | 水样目录 / 更正原站号 |
+| GET/POST/PATCH | `/api/evidence/sheets[/{id}]` | 核对单查询与建立 |
+| GET | `/api/evidence/reports/{id}` | 报告草稿、核对单与冻结证据 |
+| GET | `/api/evidence/reports/{id}/submission?sheet_id=` | 回查受理尝试与第一次结果 |
+| PUT | `/api/evidence/reports/{id}/draft/samples` | 保存草稿勾选样本 |
+| POST | `/api/{module}/{id}/actions` | `提交报告` 会走证据受理，可带 `sheet_id`/`sample_ids` |

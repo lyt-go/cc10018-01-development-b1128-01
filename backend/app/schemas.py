@@ -29,3 +29,17 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    # 证据受理参数：核对单、勾选的样本、幂等键和操作人。
+    sheet_id: int | None = None
+    sheetId: int | None = None
+    sampleIds: list[int] | None = None
+    submissionKey: str | None = None
+    sample_ids: list[int] | None = None
+    submission_key: str | None = None
+    operator: str | None = None
+
+
+class ActionOutcome(ActionResult):
+    """动作执行结果；需业务校验的动作额外返回结构化上下文（如待补齐站号）。"""
+
+    context: dict[str, Any] = Field(default_factory=dict)

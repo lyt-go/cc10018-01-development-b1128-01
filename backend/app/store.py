@@ -6,13 +6,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.seed import SEED_ROWS
+from app.seed import EVIDENCE_SEED_ROWS, SEED_ROWS
 
 
 class Store:
     def __init__(self) -> None:
         self._tables: dict[str, list[dict[str, Any]]] = {
             name: [dict(row) for row in rows] for name, rows in SEED_ROWS.items()
+        }
+        # 取证工作台的数据表单独存放：它们不是 18 个业务模块，
+        # 不参与模块数量统计，但和业务数据一样是进程内可读写的仓库。
+        self._aux_tables: dict[str, list[dict[str, Any]]] = {
+            name: [dict(row) for row in rows] for name, rows in EVIDENCE_SEED_ROWS.items()
         }
 
     def module_names(self) -> list[str]:
@@ -21,11 +26,24 @@ class Store:
     def rows(self, module: str) -> list[dict[str, Any]]:
         return self._tables.setdefault(module, [])
 
+    def table(self, name: str) -> list[dict[str, Any]]:
+        """读取取证工作台等辅助数据表，不存在时建空表。"""
+        return self._aux_tables.setdefault(name, [])
+
     def find(self, module: str, entry_id: int) -> dict[str, Any] | None:
         for row in self.rows(module):
             if int(row.get("id", 0)) == entry_id:
                 return row
         return None
+
+    def find_in(self, table: str, entry_id: int) -> dict[str, Any] | None:
+        for row in self.table(table):
+            if int(row.get("id", 0)) == entry_id:
+                return row
+        return None
+
+    def next_id(self, table: str) -> int:
+        return max((int(row.get("id", 0)) for row in self.table(table)), default=0) + 1
 
     def overview(self) -> dict[str, object]:
         modules: list[dict[str, object]] = []

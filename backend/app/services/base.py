@@ -71,6 +71,25 @@ class BaseModuleService:
         entry["abnormal"] = action in self.NEGATIVE_ACTIONS
         return entry, f"{self.ENTITY}已{action}"
 
+    def run_action_with_payload(
+        self,
+        entry_id: int,
+        action: str,
+        payload: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any] | None, str]:
+        """带参数的动作用于需要业务校验的模块，默认退回普通状态流转。"""
+        return self.run_action(entry_id, action)
+
+    def run_action_result(
+        self,
+        entry_id: int,
+        action: str,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """动作执行结果统一形态：成功与否、条目、提示和业务上下文。"""
+        entry, message = self.run_action_with_payload(entry_id, action, payload)
+        return {"ok": entry is not None, "entry": entry, "message": message, "context": {}}
+
     def domain_snapshot(self) -> dict[str, Any]:
         """返回本模块的状态统计与业务对象，供其他模块读取。"""
         rows = store.rows(self.MODULE)
